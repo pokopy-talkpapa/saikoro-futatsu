@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#EAF7F5">
+<title>サイコロ ふたつ</title>
+<style>
+:root {
+  --bg:        #EAF7F5;
+  --panel:     #ffffff;
+  --topbg:     #d5efeb;
+  --ink:       #3C2415;
+  --sub:       #7a685f;
+  --accent:    #4DBCBC;
+  --hero:      #F7931E;
+  --c-orange:  #F7931E;
+  --c-green:   #51cf66;
+  --c-blue:    #4dabf7;
+  --c-red:     #ff6b6b;
+  --ok:        #0f8a2b;
+  --ng:        #e0453a;
+  --gold:      #ffd166;
+
+  --pip:       #3C2415;
+  --pip-one:   #e0453a;
+  --die:       #ffffff;
+  --s: 200px;               /* サイコロの1辺（JSで上書き） */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: "Hiragino Maru Gothic ProN", "Yu Gothic Medium", "Noto Sans JP", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+body.idle { cursor: none; }
+
+/* テーブル（フェルトのマット） */
+#table {
+  position: fixed; inset: 0;
+  background:
+    radial-gradient(ellipse 75% 70% at 50% 46%, rgba(255,255,255,.55), rgba(255,255,255,0) 70%),
+    radial-gradient(ellipse at 50% 50%, #cfeeea 0%, #b9e5e0 60%, #a9ddd7 100%);
+  perspective: calc(var(--s) * 6);
+  perspective-origin: 50% 45%;
+  overflow: hidden;
+  cursor: pointer;
+}
+/* 布目（ごく薄く） */
+#table::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    repeating-linear-gradient(45deg, rgba(60,36,21,.025) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(-45deg, rgba(60,36,21,.02) 0 2px, transparent 2px 6px);
+}
+
+.shadow {
+  position: absolute; left: 0; top: 0;
+  width: var(--s); height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  border-radius: 22%;
+  background: rgba(30, 70, 66, .38);
+  will-change: transform, opacity, filter;
+}
+.die {
+  position: absolute; left: 0; top: 0;
+  width: var(--s); height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.cube {
+  position: absolute; inset: 0;
+  transform-style: preserve-3d;
+}
+.face {
+  position: absolute; inset: 0;
+  border-radius: 11%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fbfaf7 55%, #efece5 100%);
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  box-shadow: inset 0 0 calc(var(--s) * .05) rgba(120, 100, 80, .22);
+  overflow: hidden;
+}
+.face .shade {
+  position: absolute; inset: 0; background: #2a3b3a; opacity: 0; pointer-events: none;
+}
+/* 角のすき間をうめる内側の板 */
+.core {
+  position: absolute; inset: 1.5%;
+  background: #e9e5dc;
+  border-radius: 8%;
+}
+.pip {
+  position: absolute;
+  width: 19%; height: 19%;
+  margin: -9.5% 0 0 -9.5%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #6b4a35 0%, var(--pip) 55%, #24150b 100%);
+  box-shadow: inset 0 calc(var(--s) * .012) calc(var(--s) * .02) rgba(0,0,0,.55),
+              0 calc(var(--s) * -.004) 0 rgba(255,255,255,.7);
+}
+.pip.one {
+  width: 31%; height: 31%; margin: -15.5% 0 0 -15.5%;
+  background: radial-gradient(circle at 40% 35%, #ff7a6e 0%, var(--pip-one) 55%, #a8241b 100%);
+}
+
+/* 合計（既定では出さない） */
+#sum {
+  position: fixed; left: 50%; bottom: max(3vh, env(safe-area-inset-bottom));
+  transform: translateX(-50%) scale(.7);
+  font-weight: 900; font-variant-numeric: tabular-nums;
+  font-size: min(16vh, 14vw); line-height: 1;
+  color: var(--hero);
+  background: rgba(255,255,255,.85);
+  border-radius: 999px;
+  padding: .08em .5em .12em;
+  box-shadow: 0 5px 12px rgba(0,0,0,.12);
+  opacity: 0; transition: opacity .25s, transform .3s cubic-bezier(.3,1.6,.5,1);
+  pointer-events: none;
+}
+#sum.show { opacity: 1; transform: translateX(-50%) scale(1); }
+@media (max-aspect-ratio: 1/1) {
+  #sum { bottom: auto; top: 50%; margin-top: -.6em; font-size: min(12vh, 22vw); }
+}
+
+/* すみっこの小さなボタン（しばらく動かさないと消える） */
+#tools {
+  position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex; gap: 10px;
+  transition: opacity .5s;
+}
+body.idle #tools { opacity: 0; pointer-events: none; }
+.tool {
+  width: 48px; height: 48px; border: none; border-radius: 14px;
+  background: rgba(255,255,255,.7); color: var(--sub);
+  display: grid; place-items: center; cursor: pointer;
+  box-shadow: 0 2px 0 rgba(0,0,0,.12);
+  transition: transform .08s, background .2s, color .2s;
+}
+.tool:active { transform: translateY(2px); box-shadow: 0 0 0 rgba(0,0,0,.12); }
+.tool svg { width: 26px; height: 26px; }
+.tool.on { background: var(--accent); color: #fff; }
+.tool .off-line { display: none; }
+.tool.muted .off-line { display: inline; }
+.tool.muted .wave { display: none; }
+.tool .num { font-weight: 900; font-size: 20px; font-family: inherit; }
+</style>
+</head>
+<body>
+<div id="table" aria-label="サイコロ（タップ・クリック・スペースキーでふる）" role="button" tabindex="0">
+  <div class="shadow" id="sh0"></div>
+  <div class="shadow" id="sh1"></div>
+  <div class="die" id="d0"><div class="cube"></div></div>
+  <div class="die" id="d1"><div class="cube"></div></div>
+</div>
+<div id="sum" aria-live="polite"></div>
+<div id="tools">
+  <button class="tool" id="btnSum" title="ごうけいを出す（S）" aria-label="ごうけいを出す">
+    <span class="num">＋</span>
+  </button>
+  <button class="tool" id="btnSound" title="おと（M）" aria-label="おと">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke-linejoin="round"/>
+      <path class="wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>
+      <path class="off-line" d="M16 9.5l5 5M21 9.5l-5 5"/>
+    </svg>
+  </button>
+  <button class="tool" id="btnFull" title="がめんいっぱい（F）" aria-label="がめんいっぱい">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+    </svg>
+  </button>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- せってい（localStorage には設定だけ） ---------- */
+const KEY = 'saikoro-futatsu:v1';
+const settings = Object.assign({ sound: true, sum: false }, (() => {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+})());
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
+
+/* ---------- 行列（3x3 回転） ---------- */
+const mul = (a, b) => {
+  const r = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+    r[i*3+j] = a[i*3]*b[j] + a[i*3+1]*b[3+j] + a[i*3+2]*b[6+j];
+  return r;
+};
+const rotAxis = (x, y, z, t) => {
+  const L = Math.hypot(x, y, z) || 1; x /= L; y /= L; z /= L;
+  const c = Math.cos(t), s = Math.sin(t), C = 1 - c;
+  return [
+    c + x*x*C,   x*y*C - z*s, x*z*C + y*s,
+    y*x*C + z*s, c + y*y*C,   y*z*C - x*s,
+    z*x*C - y*s, z*y*C + x*s, c + z*z*C
+  ];
+};
+const apply = (m, v) => [
+  m[0]*v[0] + m[1]*v[1] + m[2]*v[2],
+  m[3]*v[0] + m[4]*v[1] + m[5]*v[2],
+  m[6]*v[0] + m[7]*v[1] + m[8]*v[2]
+];
+const css = (m, x, y, z) =>
+  `translate3d(${x}px,${y}px,${z}px) matrix3d(${m[0]},${m[3]},${m[6]},0,${m[1]},${m[4]},${m[7]},0,${m[2]},${m[5]},${m[8]},0,0,0,0,1)`;
+
+/* ---------- サイコロの面（向かい合う面の和は7） ----------
+   CSSの座標：x 右・y 下・z 手前（カメラ側）。手前を向いた面が「上の面」。 */
+const FACES = [
+  { v: 1, n: [0, 0, 1],  tf: 'translateZ(calc(var(--s)/2))' },
+  { v: 6, n: [0, 0, -1], tf: 'rotateY(180deg) translateZ(calc(var(--s)/2))' },
+  { v: 3, n: [1, 0, 0],  tf: 'rotateY(90deg) translateZ(calc(var(--s)/2))' },
+  { v: 4, n: [-1, 0, 0], tf: 'rotateY(-90deg) translateZ(calc(var(--s)/2))' },
+  { v: 2, n: [0, -1, 0], tf: 'rotateX(90deg) translateZ(calc(var(--s)/2))' },
+  { v: 5, n: [0, 1, 0],  tf: 'rotateX(-90deg) translateZ(calc(var(--s)/2))' },
+];
+const P = { a: 25, m: 50, b: 75 };
+const PIPS = {
+  1: [[P.m, P.m]],
+  2: [[P.b, P.a], [P.a, P.b]],
+  3: [[P.b, P.a], [P.m, P.m], [P.a, P.b]],
+  4: [[P.a, P.a], [P.b, P.a], [P.a, P.b], [P.b, P.b]],
+  5: [[P.a, P.a], [P.b, P.a], [P.m, P.m], [P.a, P.b], [P.b, P.b]],
+  6: [[P.a, P.a], [P.b, P.a], [P.a, P.m], [P.b, P.m], [P.a, P.b], [P.b, P.b]],
+};
+// 面 v を手前(+z)に向ける基本の回転
+const BASE = {};
+FACES.forEach(f => {
+  const [x, y, z] = f.n;
+  if (z === 1) BASE[f.v] = rotAxis(0, 0, 1, 0);
+  else if (z === -1) BASE[f.v] = rotAxis(0, 1, 0, Math.PI);
+  else BASE[f.v] = rotAxis(y, -x, 0, Math.acos(z)); // 軸 = n × z
+});
+
+const LIGHT = (() => { const v = [-0.35, -0.55, 0.76]; const l = Math.hypot(...v); return v.map(a => a / l); })();
+
+function buildCube(cubeEl) {
+  // 角のすき間をうめる3枚
+  ['', 'rotateY(90deg)', 'rotateX(90deg)'].forEach(t => {
+    const c = document.createElement('div');
+    c.className = 'core'; c.style.transform = t;
+    cubeEl.appendChild(c);
+  });
+  const faces = FACES.map(f => {
+    const el = document.createElement('div');
+    el.className = 'face';
+    el.style.transform = f.tf;
+    PIPS[f.v].forEach(([x, y]) => {
+      const p = document.createElement('div');
+      p.className = 'pip' + (f.v === 1 ? ' one' : '');
+      p.style.left = x + '%'; p.style.top = y + '%';
+      el.appendChild(p);
+    });
+    const sh = document.createElement('div');
+    sh.className = 'shade';
+    el.appendChild(sh);
+    cubeEl.appendChild(el);
+    return { n: f.n, shade: sh };
+  });
+  return faces;
+}
+
+/* ---------- おと（Web Audio 合成：カラン・コロン） ---------- */
+let ctx = null, master = null, noiseBuf = null;
+function audio() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4;
+    master = ctx.createGain(); master.gain.value = 0.9;
+    master.connect(comp); comp.connect(ctx.destination);
+    noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.25), ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+// kind: 'land'（テーブルに落ちた カラン）/ 'roll'（ころがる コロ）
+function clack(vol, pitch, kind, when) {
+  if (!settings.sound || !ctx) return;
+  const t = Math.max(ctx.currentTime, when || 0);
+  const out = ctx.createGain(); out.gain.value = vol; out.connect(master);
+  // かたい物どうしが当たる「カッ」
+  const n = ctx.createBufferSource(); n.buffer = noiseBuf;
+  n.playbackRate.value = 0.8 + Math.random() * 0.4;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
+  bp.frequency.value = (kind === 'land' ? 2600 : 3200) * pitch; bp.Q.value = 1.1;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(kind === 'land' ? 0.9 : 0.6, t + 0.002);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'land' ? 0.05 : 0.03));
+  n.connect(bp); bp.connect(ng); ng.connect(out);
+  n.start(t); n.stop(t + 0.08);
+  // サイコロのからだが鳴る「ラン／ロン」（少しだけ響く）
+  const base = (kind === 'land' ? 1550 : 1900) * pitch * (0.96 + Math.random() * 0.08);
+  [[1, 0.32, 0.09], [2.37, 0.16, 0.05], [3.91, 0.08, 0.03]].forEach(([r, g, d]) => {
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.value = base * r;
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(g, t + 0.002);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + d * (kind === 'land' ? 1.3 : 0.8));
+    o.connect(og); og.connect(out);
+    o.start(t); o.stop(t + d * 1.4 + 0.02);
+  });
+  // 木のテーブルの「コン」
+  if (kind === 'land') {
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(210 * pitch, t);
+    o.frequency.exponentialRampToValueAtTime(120 * pitch, t + 0.06);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.55, t + 0.003);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(og); og.connect(out);
+    o.start(t); o.stop(t + 0.12);
+  }
+}
+
+/* ---------- 乱数（かたよりなく 1〜6） ---------- */
+function rollValue() {
+  const a = new Uint8Array(1);
+  do { crypto.getRandomValues(a); } while (a[0] >= 252);
+  return (a[0] % 6) + 1;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+const SLOW = Math.max(1, +(new URLSearchParams(location.search).get('slow')) || 1); // 確認用（?slow=8）
+
+/* ---------- サイコロ ---------- */
+const table = document.getElementById('table');
+const sumEl = document.getElementById('sum');
+let W = 0, H = 0, S = 0, portrait = false;
+
+const dice = [0, 1].map(i => {
+  const el = document.getElementById('d' + i);
+  const sh = document.getElementById('sh' + i);
+  const faces = buildCube(el.querySelector('.cube'));
+  return {
+    i, el, sh, faces,
+    value: [5, 2][i],                 // はじめに見えている目
+    R: null, x: 0, y: 0, z: 0,
+    rest: { x: 0, y: 0, spin: 0 },
+    anim: null,
+  };
+});
+
+function slot(i) {
+  // 2つのサイコロの置き場所（横長：左右／縦長：上下）
+  if (!portrait) return { x: W * (i ? 0.70 : 0.30), y: H * 0.47 };
+  return { x: W * 0.5, y: H * (i ? 0.70 : 0.29) };
+}
+
+function layout() {
+  W = window.innerWidth; H = window.innerHeight;
+  portrait = H > W * 1.05;
+  S = portrait ? Math.min(W * 0.5, H * 0.27) : Math.min(W * 0.27, H * 0.5);
+  document.documentElement.style.setProperty('--s', S + 'px');
+  dice.forEach(d => {
+    if (d.anim) return;
+    const p = slot(d.i);
+    d.x = p.x + d.rest.x * S; d.y = p.y + d.rest.y * S; d.z = 0;
+    if (!d.R) d.R = mul(rotAxis(0, 0, 1, d.rest.spin), BASE[d.value]);
+    draw(d);
+  });
+}
+
+function draw(d) {
+  d.el.style.transform = css(d.R, d.x, d.y, d.z);
+  // 光の当たり方を面ごとに計算（転がるとちゃんと明るさが変わる）
+  d.faces.forEach(f => {
+    const n = apply(d.R, f.n);
+    const lit = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2];
+    f.shade.style.opacity = (Math.max(0, 1 - Math.max(0, lit)) * 0.42).toFixed(3);
+  });
+  // 影：高く上がるほど うすく・ぼやけて・ずれる
+  const h = Math.max(0, d.z) / S;
+  const k = 1 + h * 0.35;
+  d.sh.style.transform = `translate(${d.x + S * (0.05 + h * 0.35)}px, ${d.y + S * (0.07 + h * 0.45)}px) scale(${k * 0.98})`;
+  d.sh.style.opacity = (0.75 / (1 + h * 2.2)).toFixed(3);
+  d.sh.style.filter = `blur(${(S * (0.05 + h * 0.18)).toFixed(1)}px)`;
+}
+
+/* 1回のひと転がりの段取りを作る */
+function plan(d, delay) {
+  const v = rollValue();
+  const end = slot(d.i);
+  d.rest = { x: rnd(-0.12, 0.12), y: rnd(-0.1, 0.1), spin: rnd(-0.26, 0.26) };
+  const ex = end.x + d.rest.x * S, ey = end.y + d.rest.y * S;
+  // 手前（画面の下）から投げこむ。左のサイコロは左下から、右のは右下から。
+  const side = portrait ? (d.i ? 1 : -1) : (d.i ? 1 : -1);
+  const sx = ex + side * rnd(0.2, 0.55) * S + rnd(-0.3, 0.3) * S;
+  const sy = H + S * rnd(0.9, 1.3);
+  const dx = ex - sx, dy = ey - sy, L = Math.hypot(dx, dy);
+  const ux = dx / L, uy = dy / L;
+  // 転がる軸 = テーブルの法線(+z) × 進む向き。少しだけ ねじれを入れる
+  const axis = [-uy, ux, rnd(-0.35, 0.35)];
+  const quarter = Math.PI / 2;
+  const turns = Math.round(L / S * 1.0 + rnd(3, 6)); // 90°を何回まわるか
+  const Theta = turns * quarter + rnd(-0.15, 0.15) * quarter;
+  const T = rnd(1700, 2050) * SLOW;
+  // はずみ（3回はねて、あとはころがる）
+  const b1 = rnd(0.15, 0.19), b2 = b1 + rnd(0.15, 0.19), b3 = b2 + rnd(0.09, 0.12), b4 = b3 + rnd(0.05, 0.07);
+  const hops = [
+    { a: 0,  b: b1, h: 0,    z0: S * rnd(1.4, 1.8) },
+    { a: b1, b: b2, h: S * rnd(0.42, 0.6) },
+    { a: b2, b: b3, h: S * rnd(0.14, 0.22) },
+    { a: b3, b: b4, h: S * rnd(0.04, 0.07) },
+  ];
+  const Rfinal = mul(rotAxis(0, 0, 1, d.rest.spin), BASE[v]);
+  const pitch = (d.i ? 1.08 : 0.94) * rnd(0.97, 1.03);
+  d.value = v;
+  d.anim = {
+    t0: performance.now() + delay, T, sx, sy, ex, ey, axis, Theta, Rfinal, hops,
+    lastQ: 0, landed: 0, pitch, rockAmp: rnd(0.06, 0.1) * (Math.random() < .5 ? -1 : 1),
+    done: false,
+  };
+  // はじめの位置（画面の外）
+  d.x = sx; d.y = sy; d.z = hops[0].z0;
+  d.R = mul(rotAxis(axis[0], axis[1], axis[2], -Theta), Rfinal);
+  draw(d);
+}
+
+function heightAt(a, u) {
+  const hs = a.hops;
+  if (u < hs[0].b) { const q = u / hs[0].b; return hs[0].z0 * (1 - q * q); }
+  for (let k = 1; k < hs.length; k++) {
+    const h = hs[k];
+    if (u < h.b) { const q = (u - h.a) / (h.b - h.a); return 4 * h.h * q * (1 - q); }
+  }
+  return 0;
+}
+
+function step(d, now) {
+  const a = d.anim;
+  if (!a || a.done) return;
+  if (now < a.t0) return;
+  const u = Math.min(1, (now - a.t0) / a.T);
+  // 位置：だんだん ゆっくり
+  const p = 1 - Math.pow(1 - u, 2.7);
+  d.x = a.sx + (a.ex - a.sx) * p;
+  d.y = a.sy + (a.ey - a.sy) * p;
+  d.z = heightAt(a, u);
+  // 回転：のこりの角度が 0 に近づく → 最後は決めた目で止まる
+  const rem = a.Theta * Math.pow(1 - u, 2.35);
+  // 止まる直前に ぐらっと（ゆれて落ち着く）
+  let rock = 0;
+  if (u > 0.82) {
+    const q = (u - 0.82) / 0.18;
+    rock = a.rockAmp * Math.sin(q * Math.PI * 2.5) * Math.pow(1 - q, 2);
+  }
+  d.R = mul(rotAxis(a.axis[0], a.axis[1], a.axis[2], -rem + rock), a.Rfinal);
+  draw(d);
+
+  // おと：テーブルに落ちるたび「カラン」
+  const hs = a.hops;
+  while (a.landed < hs.length && u >= hs[a.landed].b) {
+    const vol = [1, 0.72, 0.48, 0.3][a.landed];
+    clack(vol, a.pitch, 'land');
+    a.landed++;
+  }
+  // 着地したあと、角をこえて転がるたび「コロ」
+  const turned = a.Theta - rem;
+  const q = Math.floor((turned + Math.PI / 4) / (Math.PI / 2));
+  if (q > a.lastQ) {
+    if (u > hs[0].b && d.z < S * 0.03) {
+      const left = 1 - u;
+      clack(0.18 + 0.32 * Math.min(1, left * 2.2), a.pitch * rnd(0.96, 1.06), 'roll');
+    }
+    a.lastQ = q;
+  }
+  if (u >= 1) {
+    a.done = true;
+    d.R = a.Rfinal; d.x = a.ex; d.y = a.ey; d.z = 0;
+    draw(d);
+    clack(0.22, a.pitch * 1.05, 'roll'); // コトッ
+  }
+}
+
+let rolling = false;
+function loop(now) {
+  dice.forEach(d => step(d, now));
+  if (dice.every(d => !d.anim || d.anim.done)) {
+    dice.forEach(d => { d.anim = null; });
+    rolling = false;
+    if (settings.sum) showSum();
+    return;
+  }
+  requestAnimationFrame(loop);
+}
+
+function roll() {
+  audio();
+  if (rolling) return;
+  rolling = true;
+  sumEl.classList.remove('show');
+  const order = Math.random() < 0.5 ? [0, 1] : [1, 0];
+  plan(dice[order[0]], 0);
+  plan(dice[order[1]], rnd(50, 140));
+  requestAnimationFrame(loop);
+}
+
+function showSum() {
+  sumEl.textContent = dice[0].value + dice[1].value;
+  sumEl.classList.add('show');
+}
+
+/* ---------- そうさ ---------- */
+table.addEventListener('pointerdown', e => { e.preventDefault(); roll(); });
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowRight' || e.code === 'ArrowDown' || e.code === 'PageDown') {
+    e.preventDefault(); roll();
+  } else if (e.code === 'KeyS') { toggleSum(); }
+  else if (e.code === 'KeyM') { toggleSound(); }
+  else if (e.code === 'KeyF') { toggleFull(); }
+});
+
+const btnSum = document.getElementById('btnSum');
+const btnSound = document.getElementById('btnSound');
+const btnFull = document.getElementById('btnFull');
+function paint() {
+  btnSum.classList.toggle('on', settings.sum);
+  btnSound.classList.toggle('muted', !settings.sound);
+}
+function toggleSum() {
+  settings.sum = !settings.sum; save(); paint();
+  if (settings.sum && !rolling) showSum(); else sumEl.classList.remove('show');
+}
+function toggleSound() {
+  settings.sound = !settings.sound; save(); paint();
+  if (settings.sound) { audio(); clack(0.4, 1, 'roll'); }
+}
+function toggleFull() {
+  const el = document.documentElement;
+  if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+    (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el);
+  } else {
+    (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document);
+  }
+}
+[[btnSum, toggleSum], [btnSound, toggleSound], [btnFull, toggleFull]].forEach(([b, fn]) => {
+  b.addEventListener('pointerdown', e => e.stopPropagation());
+  b.addEventListener('click', e => { e.stopPropagation(); fn(); b.blur(); });
+});
+
+// マウスを動かさないと、すみのボタンとカーソルが消える（テレビにサイコロだけ映る）
+let idleTimer = 0;
+function wake() {
+  document.body.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => document.body.classList.add('idle'), 2500);
+}
+document.addEventListener('pointermove', wake);
+document.addEventListener('pointerdown', wake);
+
+window.addEventListener('resize', layout);
+paint();
+layout();
+wake();
+if (settings.sum) showSum();
+})();
+</script>
+</body>
+</html>
