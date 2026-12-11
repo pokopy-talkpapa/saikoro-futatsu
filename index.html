@@ -24,8 +24,7 @@
 
   --pip:       #3C2415;
   --pip-one:   #e0453a;
-  --die:       #ffffff;
-  --s: 200px;               /* サイコロの1辺（JSで上書き） */
+  --s: 200px;               /* ズームしたときのサイコロの1辺（JSで上書き） */
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; overflow: hidden; }
@@ -42,28 +41,36 @@ body.idle { cursor: none; }
 /* テーブル（フェルトのマット） */
 #table {
   position: fixed; inset: 0;
-  background:
-    radial-gradient(ellipse 75% 70% at 50% 46%, rgba(255,255,255,.55), rgba(255,255,255,0) 70%),
-    radial-gradient(ellipse at 50% 50%, #cfeeea 0%, #b9e5e0 60%, #a9ddd7 100%);
-  perspective: calc(var(--s) * 6);
+  background: #b9e5e0;
+  perspective: calc(var(--s) * 7);
   perspective-origin: 50% 45%;
   overflow: hidden;
   cursor: pointer;
 }
-/* 布目（ごく薄く） */
-#table::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background-image:
-    repeating-linear-gradient(45deg, rgba(60,36,21,.025) 0 2px, transparent 2px 5px),
-    repeating-linear-gradient(-45deg, rgba(60,36,21,.02) 0 2px, transparent 2px 6px);
+/* 布の模様（ズームのとき いっしょに大きくなる） */
+#felt {
+  position: absolute; inset: -30%;
+  background:
+    radial-gradient(ellipse 45% 45% at 50% 48%, rgba(255,255,255,.5), rgba(255,255,255,0) 75%),
+    repeating-linear-gradient(45deg, rgba(60,36,21,.03) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(-45deg, rgba(60,36,21,.025) 0 2px, transparent 2px 7px),
+    radial-gradient(ellipse at 50% 50%, #d3f0ec 0%, #bde7e2 55%, #a6dbd5 100%);
+  will-change: transform;
 }
+/* まわりのふち（ここで跳ね返る） */
+#rim {
+  position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 6px rgba(77,188,188,.35), inset 0 0 40px rgba(30,90,85,.18);
+  transition: opacity .4s;
+}
+body.zoomed #rim { opacity: 0; }
 
 .shadow {
   position: absolute; left: 0; top: 0;
   width: var(--s); height: var(--s);
   margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
-  border-radius: 22%;
-  background: rgba(30, 70, 66, .38);
+  border-radius: 14%;
+  background: rgba(25, 70, 66, .42);
   will-change: transform, opacity, filter;
 }
 .die {
@@ -73,26 +80,20 @@ body.idle { cursor: none; }
   transform-style: preserve-3d;
   will-change: transform;
 }
-.cube {
-  position: absolute; inset: 0;
-  transform-style: preserve-3d;
-}
+.cube { position: absolute; inset: 0; transform-style: preserve-3d; }
+/* 面は四角いまま すきまなく組む（浮いて見えないように）。角の丸みは色の濃淡で見せる */
 .face {
   position: absolute; inset: 0;
-  border-radius: 11%;
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fbfaf7 55%, #efece5 100%);
+  background:
+    radial-gradient(circle at 50% 50%, #fffefb 0%, #fbf9f4 52%, #f1ede4 78%, #ddd7ca 100%);
+  box-shadow:
+    inset 0 0 0 calc(var(--s) * .006) rgba(120, 100, 80, .25),
+    inset 0 0 calc(var(--s) * .07) calc(var(--s) * .01) rgba(150, 130, 105, .28);
   backface-visibility: hidden; -webkit-backface-visibility: hidden;
-  box-shadow: inset 0 0 calc(var(--s) * .05) rgba(120, 100, 80, .22);
   overflow: hidden;
 }
 .face .shade {
-  position: absolute; inset: 0; background: #2a3b3a; opacity: 0; pointer-events: none;
-}
-/* 角のすき間をうめる内側の板 */
-.core {
-  position: absolute; inset: 2.5%;
-  background: #e9e5dc;
-  border-radius: 11%;
+  position: absolute; inset: 0; background: #20302f; opacity: 0; pointer-events: none;
 }
 .pip {
   position: absolute;
@@ -107,6 +108,17 @@ body.idle { cursor: none; }
   width: 31%; height: 31%; margin: -15.5% 0 0 -15.5%;
   background: radial-gradient(circle at 40% 35%, #ff7a6e 0%, var(--pip-one) 55%, #a8241b 100%);
 }
+.numeral {
+  position: absolute; inset: 0;
+  display: none; place-items: center;
+  font-weight: 900; font-size: calc(var(--s) * .66); line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  padding-bottom: calc(var(--s) * .03);
+}
+.numeral.one { color: var(--pip-one); }
+body.numbers .pip { display: none; }
+body.numbers .numeral { display: grid; }
 
 /* 合計（既定では出さない） */
 #sum {
@@ -115,7 +127,7 @@ body.idle { cursor: none; }
   font-weight: 900; font-variant-numeric: tabular-nums;
   font-size: min(16vh, 14vw); line-height: 1;
   color: var(--hero);
-  background: rgba(255,255,255,.85);
+  background: rgba(255,255,255,.88);
   border-radius: 999px;
   padding: .08em .5em .12em;
   box-shadow: 0 5px 12px rgba(0,0,0,.12);
@@ -136,10 +148,11 @@ body.idle { cursor: none; }
 body.idle #tools { opacity: 0; pointer-events: none; }
 .tool {
   width: 48px; height: 48px; border: none; border-radius: 14px;
-  background: rgba(255,255,255,.7); color: var(--sub);
+  background: rgba(255,255,255,.75); color: var(--sub);
   display: grid; place-items: center; cursor: pointer;
   box-shadow: 0 2px 0 rgba(0,0,0,.12);
   transition: transform .08s, background .2s, color .2s;
+  font-family: inherit;
 }
 .tool:active { transform: translateY(2px); box-shadow: 0 0 0 rgba(0,0,0,.12); }
 .tool svg { width: 26px; height: 26px; }
@@ -147,11 +160,14 @@ body.idle #tools { opacity: 0; pointer-events: none; }
 .tool .off-line { display: none; }
 .tool.muted .off-line { display: inline; }
 .tool.muted .wave { display: none; }
-.tool .num { font-weight: 900; font-size: 20px; font-family: inherit; }
+.tool .num { font-weight: 900; font-size: 20px; }
+.tool .mini { font-weight: 900; font-size: 15px; letter-spacing: -.5px; }
 </style>
 </head>
-<body>
+<body class="zoomed">
 <div id="table" aria-label="サイコロ（タップ・クリック・スペースキーでふる）" role="button" tabindex="0">
+  <div id="felt"></div>
+  <div id="rim"></div>
   <div class="shadow" id="sh0"></div>
   <div class="shadow" id="sh1"></div>
   <div class="die" id="d0"><div class="cube"></div></div>
@@ -159,12 +175,15 @@ body.idle #tools { opacity: 0; pointer-events: none; }
 </div>
 <div id="sum" aria-live="polite"></div>
 <div id="tools">
+  <button class="tool" id="btnNum" title="点／数字（N）" aria-label="点と数字のきりかえ">
+    <span class="mini">123</span>
+  </button>
   <button class="tool" id="btnSum" title="ごうけいを出す（S）" aria-label="ごうけいを出す">
     <span class="num">＋</span>
   </button>
   <button class="tool" id="btnSound" title="おと（M）" aria-label="おと">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke-linejoin="round"/>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>
       <path class="wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>
       <path class="off-line" d="M16 9.5l5 5M21 9.5l-5 5"/>
     </svg>
@@ -182,10 +201,17 @@ body.idle #tools { opacity: 0; pointer-events: none; }
 
 /* ---------- せってい（localStorage には設定だけ） ---------- */
 const KEY = 'saikoro-futatsu:v1';
-const settings = Object.assign({ sound: true, sum: false }, (() => {
+const settings = Object.assign({ sound: true, sum: false, numbers: false }, (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
 })());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} };
+const SLOW = Math.max(1, +(new URLSearchParams(location.search).get('slow')) || 1); // 確認用（?slow=8）
+
+/* ---------- 乱数 ---------- */
+const rnd = (a, b) => a + Math.random() * (b - a);
+function crnd() { // 投げ方のばらつき（暗号用の乱数でかたよりを防ぐ）
+  const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296;
+}
 
 /* ---------- 行列（3x3 回転） ---------- */
 const mul = (a, b) => {
@@ -195,7 +221,9 @@ const mul = (a, b) => {
   return r;
 };
 const rotAxis = (x, y, z, t) => {
-  const L = Math.hypot(x, y, z) || 1; x /= L; y /= L; z /= L;
+  const L = Math.hypot(x, y, z);
+  if (!L || !t) return [1,0,0, 0,1,0, 0,0,1];
+  x /= L; y /= L; z /= L;
   const c = Math.cos(t), s = Math.sin(t), C = 1 - c;
   return [
     c + x*x*C,   x*y*C - z*s, x*z*C + y*s,
@@ -208,8 +236,16 @@ const apply = (m, v) => [
   m[3]*v[0] + m[4]*v[1] + m[5]*v[2],
   m[6]*v[0] + m[7]*v[1] + m[8]*v[2]
 ];
-const css = (m, x, y, z) =>
-  `translate3d(${x}px,${y}px,${z}px) matrix3d(${m[0]},${m[3]},${m[6]},0,${m[1]},${m[4]},${m[7]},0,${m[2]},${m[5]},${m[8]},0,0,0,0,1)`;
+// 数値のずれがたまらないように直交化
+function ortho(m) {
+  let a = [m[0], m[3], m[6]], b = [m[1], m[4], m[7]];
+  const la = Math.hypot(...a); a = a.map(v => v / la);
+  const d = a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  b = b.map((v, i) => v - d * a[i]);
+  const lb = Math.hypot(...b); b = b.map(v => v / lb);
+  const c = [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
+  return [a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]];
+}
 
 /* ---------- サイコロの面（向かい合う面の和は7） ----------
    CSSの座標：x 右・y 下・z 手前（カメラ側）。手前を向いた面が「上の面」。 */
@@ -230,25 +266,17 @@ const PIPS = {
   5: [[P.a, P.a], [P.b, P.a], [P.m, P.m], [P.a, P.b], [P.b, P.b]],
   6: [[P.a, P.a], [P.b, P.a], [P.a, P.m], [P.b, P.m], [P.a, P.b], [P.b, P.b]],
 };
-// 面 v を手前(+z)に向ける基本の回転
-const BASE = {};
+const BASE = {}; // 面 v を手前(+z)に向ける回転
 FACES.forEach(f => {
   const [x, y, z] = f.n;
   if (z === 1) BASE[f.v] = rotAxis(0, 0, 1, 0);
   else if (z === -1) BASE[f.v] = rotAxis(0, 1, 0, Math.PI);
   else BASE[f.v] = rotAxis(y, -x, 0, Math.acos(z)); // 軸 = n × z
 });
-
 const LIGHT = (() => { const v = [-0.35, -0.55, 0.76]; const l = Math.hypot(...v); return v.map(a => a / l); })();
 
 function buildCube(cubeEl) {
-  // 角のすき間をうめる3枚
-  ['', 'rotateY(90deg)', 'rotateX(90deg)'].forEach(t => {
-    const c = document.createElement('div');
-    c.className = 'core'; c.style.transform = t;
-    cubeEl.appendChild(c);
-  });
-  const faces = FACES.map(f => {
+  return FACES.map(f => {
     const el = document.createElement('div');
     el.className = 'face';
     el.style.transform = f.tf;
@@ -258,13 +286,16 @@ function buildCube(cubeEl) {
       p.style.left = x + '%'; p.style.top = y + '%';
       el.appendChild(p);
     });
+    const num = document.createElement('div');
+    num.className = 'numeral' + (f.v === 1 ? ' one' : '');
+    num.textContent = f.v;
+    el.appendChild(num);
     const sh = document.createElement('div');
     sh.className = 'shade';
     el.appendChild(sh);
     cubeEl.appendChild(el);
-    return { n: f.n, shade: sh };
+    return { v: f.v, n: f.n, shade: sh };
   });
-  return faces;
 }
 
 /* ---------- おと（Web Audio 合成：カラン・コロン） ---------- */
@@ -285,61 +316,53 @@ function audio() {
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
-// kind: 'land'（テーブルに落ちた カラン）/ 'roll'（ころがる コロ）
-function clack(vol, pitch, kind, when) {
-  if (!settings.sound || !ctx) return;
-  const t = Math.max(ctx.currentTime, when || 0);
-  const out = ctx.createGain(); out.gain.value = vol; out.connect(master);
-  // かたい物どうしが当たる「カッ」
+// kind: 'land'（テーブルに落ちた カラン）/ 'wall'（ふちに当たった カツン）/ 'roll'（ころがる コロ）/ 'hit'（サイコロどうし カチッ）
+function clack(vol, pitch, kind) {
+  if (!settings.sound || !ctx || vol < 0.02) return;
+  const t = ctx.currentTime;
+  const out = ctx.createGain(); out.gain.value = Math.min(1, vol); out.connect(master);
+  const hard = kind === 'land' || kind === 'wall';
   const n = ctx.createBufferSource(); n.buffer = noiseBuf;
   n.playbackRate.value = 0.8 + Math.random() * 0.4;
   const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
-  bp.frequency.value = (kind === 'land' ? 2600 : 3200) * pitch; bp.Q.value = 1.1;
+  bp.frequency.value = ({ land: 2600, wall: 3000, roll: 3200, hit: 4200 })[kind] * pitch;
+  bp.Q.value = kind === 'hit' ? 2 : 1.1;
   const ng = ctx.createGain();
   ng.gain.setValueAtTime(0.0001, t);
-  ng.gain.exponentialRampToValueAtTime(kind === 'land' ? 0.9 : 0.6, t + 0.002);
-  ng.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'land' ? 0.05 : 0.03));
+  ng.gain.exponentialRampToValueAtTime(hard ? 0.9 : 0.6, t + 0.002);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + (hard ? 0.05 : 0.03));
   n.connect(bp); bp.connect(ng); ng.connect(out);
   n.start(t); n.stop(t + 0.08);
-  // サイコロのからだが鳴る「ラン／ロン」（少しだけ響く）
-  const base = (kind === 'land' ? 1550 : 1900) * pitch * (0.96 + Math.random() * 0.08);
+  const base = ({ land: 1550, wall: 1700, roll: 1900, hit: 2300 })[kind] * pitch * (0.96 + Math.random() * 0.08);
   [[1, 0.32, 0.09], [2.37, 0.16, 0.05], [3.91, 0.08, 0.03]].forEach(([r, g, d]) => {
     const o = ctx.createOscillator(); o.type = 'sine';
     o.frequency.value = base * r;
     const og = ctx.createGain();
     og.gain.setValueAtTime(0.0001, t);
     og.gain.exponentialRampToValueAtTime(g, t + 0.002);
-    og.gain.exponentialRampToValueAtTime(0.0001, t + d * (kind === 'land' ? 1.3 : 0.8));
+    og.gain.exponentialRampToValueAtTime(0.0001, t + d * (hard ? 1.3 : 0.8));
     o.connect(og); og.connect(out);
     o.start(t); o.stop(t + d * 1.4 + 0.02);
   });
-  // 木のテーブルの「コン」
-  if (kind === 'land') {
+  if (hard) { // 木の「コン」
     const o = ctx.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(210 * pitch, t);
-    o.frequency.exponentialRampToValueAtTime(120 * pitch, t + 0.06);
+    const f0 = (kind === 'land' ? 210 : 260) * pitch;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.57, t + 0.06);
     const og = ctx.createGain();
     og.gain.setValueAtTime(0.0001, t);
-    og.gain.exponentialRampToValueAtTime(0.55, t + 0.003);
+    og.gain.exponentialRampToValueAtTime(kind === 'land' ? 0.55 : 0.35, t + 0.003);
     og.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
     o.connect(og); og.connect(out);
     o.start(t); o.stop(t + 0.12);
   }
 }
 
-/* ---------- 乱数（かたよりなく 1〜6） ---------- */
-function rollValue() {
-  const a = new Uint8Array(1);
-  do { crypto.getRandomValues(a); } while (a[0] >= 252);
-  return (a[0] % 6) + 1;
-}
-const rnd = (a, b) => a + Math.random() * (b - a);
-const SLOW = Math.max(1, +(new URLSearchParams(location.search).get('slow')) || 1); // 確認用（?slow=8）
-
-/* ---------- サイコロ ---------- */
+/* ---------- 画面とサイコロ ---------- */
 const table = document.getElementById('table');
+const felt = document.getElementById('felt');
 const sumEl = document.getElementById('sum');
-let W = 0, H = 0, S = 0, portrait = false;
+let W = 0, H = 0, S = 0, s = 0, portrait = false;
 
 const dice = [0, 1].map(i => {
   const el = document.getElementById('d' + i);
@@ -347,170 +370,296 @@ const dice = [0, 1].map(i => {
   const faces = buildCube(el.querySelector('.cube'));
   return {
     i, el, sh, faces,
-    value: [5, 2][i],                 // はじめに見えている目
-    R: null, x: 0, y: 0, z: 0,
-    rest: { x: 0, y: 0, spin: 0 },
-    anim: null,
+    R: mul(rotAxis(0, 0, 1, i ? 0.12 : -0.1), BASE[[5, 2][i]]),
+    x: 0, y: 0, z: 0, k: 1,
+    small: null,   // 転がり終わった小さい位置
+    slot: i,       // ズームしたとき左(0)か右(1)か
   };
 });
 
-function slot(i) {
-  // 2つのサイコロの置き場所（横長：左右／縦長：上下）
-  if (!portrait) return { x: W * (i ? 0.70 : 0.30), y: H * 0.47 };
-  return { x: W * 0.5, y: H * (i ? 0.70 : 0.29) };
+function bigSlot(j) {
+  if (!portrait) return { x: W * (j ? 0.70 : 0.30), y: H * 0.47 };
+  return { x: W * 0.5, y: H * (j ? 0.70 : 0.29) };
 }
+
+let state = 'zoomed'; // zoomed（大きく見せている）/ busy（ふっている・ズーム中）
 
 function layout() {
   W = window.innerWidth; H = window.innerHeight;
   portrait = H > W * 1.05;
   S = portrait ? Math.min(W * 0.5, H * 0.27) : Math.min(W * 0.27, H * 0.5);
+  s = Math.min(W, H) * 0.12;               // 転がっているときの大きさ
   document.documentElement.style.setProperty('--s', S + 'px');
   dice.forEach(d => {
-    if (d.anim) return;
-    const p = slot(d.i);
-    d.x = p.x + d.rest.x * S; d.y = p.y + d.rest.y * S; d.z = 0;
-    if (!d.R) d.R = mul(rotAxis(0, 0, 1, d.rest.spin), BASE[d.value]);
-    draw(d);
+    if (!d.small) d.small = { x: W * (d.i ? 0.56 : 0.44), y: H * 0.52 };
+    d.small.x = Math.min(Math.max(d.small.x, s), W - s);
+    d.small.y = Math.min(Math.max(d.small.y, s), H - s);
+    if (state === 'zoomed') {
+      const p = bigSlot(d.slot);
+      d.x = p.x; d.y = p.y; d.z = 0; d.k = 1;
+      draw(d);
+    }
   });
 }
 
 function draw(d) {
-  d.el.style.transform = css(d.R, d.x, d.y, d.z);
-  // 光の当たり方を面ごとに計算（転がるとちゃんと明るさが変わる）
-  d.faces.forEach(f => {
-    const n = apply(d.R, f.n);
+  const m = d.R;
+  d.el.style.transform =
+    `translate3d(${d.x}px,${d.y}px,${d.z}px) scale3d(${d.k},${d.k},${d.k}) ` +
+    `matrix3d(${m[0]},${m[3]},${m[6]},0,${m[1]},${m[4]},${m[7]},0,${m[2]},${m[5]},${m[8]},0,0,0,0,1)`;
+  d.faces.forEach(f => { // 光の当たり方を面ごとに
+    const n = apply(m, f.n);
     const lit = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2];
-    f.shade.style.opacity = (Math.max(0, 1 - Math.max(0, lit)) * 0.42).toFixed(3);
+    f.shade.style.opacity = (Math.max(0, 1 - Math.max(0, lit)) * 0.38).toFixed(3);
   });
-  // 影：高く上がるほど うすく・ぼやけて・ずれる
-  const h = Math.max(0, d.z) / S;
-  const k = 1 + h * 0.35;
-  d.sh.style.transform = `translate(${d.x + S * (0.05 + h * 0.35)}px, ${d.y + S * (0.07 + h * 0.45)}px) scale(${k * 0.98})`;
-  d.sh.style.opacity = (0.75 / (1 + h * 2.2)).toFixed(3);
-  d.sh.style.filter = `blur(${(S * (0.05 + h * 0.18)).toFixed(1)}px)`;
+  const sz = S * d.k;
+  const h = Math.max(0, d.z) / sz;
+  d.sh.style.transform =
+    `translate(${d.x + sz * (0.06 + h * 0.35)}px, ${d.y + sz * (0.08 + h * 0.45)}px) scale(${d.k * (1 + h * 0.3)})`;
+  d.sh.style.opacity = (0.7 / (1 + h * 2.2)).toFixed(3);
+  d.sh.style.filter = `blur(${(sz * (0.06 + h * 0.2)).toFixed(1)}px)`;
 }
 
-/* 1回のひと転がりの段取りを作る */
-function plan(d, delay) {
-  const v = rollValue();
-  const end = slot(d.i);
-  d.rest = { x: rnd(-0.12, 0.12), y: rnd(-0.1, 0.1), spin: rnd(-0.26, 0.26) };
-  const ex = end.x + d.rest.x * S, ey = end.y + d.rest.y * S;
-  // 手前（画面の下）から投げこむ。左のサイコロは左下から、右のは右下から。
-  const side = portrait ? (d.i ? 1 : -1) : (d.i ? 1 : -1);
-  const sx = ex + side * rnd(0.2, 0.55) * S + rnd(-0.3, 0.3) * S;
-  const sy = H + S * rnd(0.9, 1.3);
-  const dx = ex - sx, dy = ey - sy, L = Math.hypot(dx, dy);
-  const ux = dx / L, uy = dy / L;
-  // 転がる軸 = テーブルの法線(+z) × 進む向き。少しだけ ねじれを入れる
-  const axis = [-uy, ux, rnd(-0.35, 0.35)];
-  const quarter = Math.PI / 2;
-  const turns = Math.round(L / S * 1.0 + rnd(3, 6)); // 90°を何回まわるか
-  const Theta = turns * quarter + rnd(-0.15, 0.15) * quarter;
-  const T = rnd(1700, 2050) * SLOW;
-  // はずみ（3回はねて、あとはころがる）
-  const b1 = rnd(0.15, 0.19), b2 = b1 + rnd(0.15, 0.19), b3 = b2 + rnd(0.09, 0.12), b4 = b3 + rnd(0.05, 0.07);
-  const hops = [
-    { a: 0,  b: b1, h: 0,    z0: S * rnd(1.4, 1.8) },
-    { a: b1, b: b2, h: S * rnd(0.42, 0.6) },
-    { a: b2, b: b3, h: S * rnd(0.14, 0.22) },
-    { a: b3, b: b4, h: S * rnd(0.04, 0.07) },
-  ];
-  const Rfinal = mul(rotAxis(0, 0, 1, d.rest.spin), BASE[v]);
-  const pitch = (d.i ? 1.08 : 0.94) * rnd(0.97, 1.03);
-  d.value = v;
-  d.anim = {
-    t0: performance.now() + delay, T, sx, sy, ex, ey, axis, Theta, Rfinal, hops,
-    lastQ: 0, landed: 0, pitch, rockAmp: rnd(0.06, 0.1) * (Math.random() < .5 ? -1 : 1),
-    done: false,
-  };
-  // はじめの位置（画面の外）
-  d.x = sx; d.y = sy; d.z = hops[0].z0;
-  d.R = mul(rotAxis(axis[0], axis[1], axis[2], -Theta), Rfinal);
-  draw(d);
-}
+const topValue = d => { // いま手前を向いている面
+  let best = null, bz = -2;
+  d.faces.forEach(f => { const z = apply(d.R, f.n)[2]; if (z > bz) { bz = z; best = f; } });
+  return best.v;
+};
 
-function heightAt(a, u) {
-  const hs = a.hops;
-  if (u < hs[0].b) { const q = u / hs[0].b; return hs[0].z0 * (1 - q * q); }
-  for (let k = 1; k < hs.length; k++) {
-    const h = hs[k];
-    if (u < h.b) { const q = (u - h.a) / (h.b - h.a); return 4 * h.h * q * (1 - q); }
-  }
-  return 0;
-}
+/* ---------- 物理（先に最後まで計算してから再生する） ---------- */
+const DT = 1 / 120;
 
-function step(d, now) {
-  const a = d.anim;
-  if (!a || a.done) return;
-  if (now < a.t0) return;
-  const u = Math.min(1, (now - a.t0) / a.T);
-  // 位置：だんだん ゆっくり
-  const p = 1 - Math.pow(1 - u, 2.7);
-  d.x = a.sx + (a.ex - a.sx) * p;
-  d.y = a.sy + (a.ey - a.sy) * p;
-  d.z = heightAt(a, u);
-  // 回転：のこりの角度が 0 に近づく → 最後は決めた目で止まる
-  const rem = a.Theta * Math.pow(1 - u, 2.35);
-  // 止まる直前に ぐらっと（ゆれて落ち着く）
-  let rock = 0;
-  if (u > 0.82) {
-    const q = (u - 0.82) / 0.18;
-    rock = a.rockAmp * Math.sin(q * Math.PI * 2.5) * Math.pow(1 - q, 2);
-  }
-  d.R = mul(rotAxis(a.axis[0], a.axis[1], a.axis[2], -rem + rock), a.Rfinal);
-  draw(d);
-
-  // おと：テーブルに落ちるたび「カラン」
-  const hs = a.hops;
-  while (a.landed < hs.length && u >= hs[a.landed].b) {
-    const vol = [1, 0.72, 0.48, 0.3][a.landed];
-    clack(vol, a.pitch, 'land');
-    a.landed++;
-  }
-  // 着地したあと、角をこえて転がるたび「コロ」
-  const turned = a.Theta - rem;
-  const q = Math.floor((turned + Math.PI / 4) / (Math.PI / 2));
-  if (q > a.lastQ) {
-    if (u > hs[0].b && d.z < S * 0.03) {
-      const left = 1 - u;
-      clack(0.18 + 0.32 * Math.min(1, left * 2.2), a.pitch * rnd(0.96, 1.06), 'roll');
+function simulate() {
+  const g = s * 46;                         // 重力
+  const v0 = Math.max(W, H) * rnd(1.25, 1.6);
+  const r = s * 0.62;                       // ふちとの当たり判定
+  const bodies = dice.map((d, idx) => {
+    const ang = crnd() * Math.PI * 2;
+    const wa = [crnd() - .5, crnd() - .5, crnd() - .5];
+    const wl = Math.hypot(...wa) || 1, wm = rnd(14, 22);
+    return {
+      d, x: d.small.x, y: d.small.y, z: s * 0.02,
+      vx: Math.cos(ang) * v0 * rnd(0.85, 1.1), vy: Math.sin(ang) * v0 * rnd(0.85, 1.1),
+      vz: s * rnd(9, 12),
+      w: wa.map(v => v / wl * wm),
+      R: d.R.slice(), roll: 0,
+      pitch: (idx ? 1.08 : 0.94) * rnd(0.97, 1.03),
+      frames: [], stopped: false,
+    };
+  });
+  const events = [];
+  const ev = (t, kind, vol, pitch) => events.push({ t, kind, vol, pitch });
+  let t = 0;
+  for (let step = 0; step < 120 * 6; step++) {
+    t = step * DT;
+    const late = t > 3.0;                   // 長引いたら強めに止める
+    for (const b of bodies) {
+      if (b.stopped) { b.frames.push([b.x, b.y, 0, b.R]); continue; }
+      // 高さ（はねる）
+      if (b.z > 0 || b.vz > 0) {
+        b.vz -= g * DT; b.z += b.vz * DT;
+        if (b.z <= 0) {
+          b.z = 0;
+          const imp = -b.vz;
+          if (imp > s * 2.2) {
+            ev(t, 'land', Math.min(1, imp / (s * 11)), b.pitch);
+            b.vz = imp * 0.42;
+            b.w = b.w.map(v => v * 0.7 + (Math.random() - .5) * 8);
+          } else b.vz = 0;
+        }
+      }
+      const air = b.z > 0.5;
+      // まさつ
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp > 0) {
+        let nsp = sp * Math.exp(-(air ? 0.15 : (late ? 4 : 1.35)) * DT);
+        if (!air) nsp = Math.max(0, nsp - s * (late ? 8 : 1.6) * DT);
+        b.vx *= nsp / sp; b.vy *= nsp / sp;
+      }
+      b.x += b.vx * DT; b.y += b.vy * DT;
+      // ふちで跳ね返る
+      const wallHit = (v) => {
+        ev(t, 'wall', Math.min(1, Math.abs(v) / v0 * 1.1), b.pitch);
+        b.w = b.w.map(q => -q * 0.6 + (Math.random() - .5) * 6);
+        if (b.z < s * 0.2 && Math.abs(v) > v0 * 0.25) b.vz = Math.max(b.vz, s * rnd(2.5, 4.5)); // ふちに当たって少しはねる
+      };
+      if (b.x < r && b.vx < 0) { b.x = r; wallHit(b.vx); b.vx = -b.vx * 0.7; }
+      if (b.x > W - r && b.vx > 0) { b.x = W - r; wallHit(b.vx); b.vx = -b.vx * 0.7; }
+      if (b.y < r && b.vy < 0) { b.y = r; wallHit(b.vy); b.vy = -b.vy * 0.7; }
+      if (b.y > H - r && b.vy > 0) { b.y = H - r; wallHit(b.vy); b.vy = -b.vy * 0.7; }
+      // 回転：ゆかの上では 転がる向きに合わせる
+      if (!air) {
+        const k = 1 / (s * 0.55);
+        const wr = [-b.vy * k, b.vx * k, b.w[2] * 0.9];
+        const a = Math.min(1, 10 * DT);
+        b.w = b.w.map((v, i) => v + (wr[i] - v) * a);
+      }
+      const wm = Math.hypot(...b.w);
+      const da = wm * DT;
+      if (da > 0) b.R = ortho(mul(rotAxis(b.w[0], b.w[1], b.w[2], da), b.R));
+      if (!air) {
+        b.roll += da;
+        if (b.roll > Math.PI / 2) {
+          b.roll -= Math.PI / 2;
+          ev(t, 'roll', 0.12 + Math.min(0.4, Math.hypot(b.vx, b.vy) / v0 * 0.8), b.pitch * rnd(0.96, 1.06));
+        }
+      }
+      // 止まった？
+      if (!air && b.vz === 0 && Math.hypot(b.vx, b.vy) < s * 0.35) {
+        b.vx = b.vy = 0; b.stopped = true;
+        b.stopT = t;
+      }
+      b.frames.push([b.x, b.y, b.z, b.R]);
     }
-    a.lastQ = q;
+    // サイコロどうしがぶつかる
+    const [p, q] = bodies;
+    const dx = q.x - p.x, dy = q.y - p.y, dist = Math.hypot(dx, dy);
+    const minD = s * 1.15;
+    if (dist < minD && dist > 0 && p.z < s && q.z < s) {
+      const nx = dx / dist, ny = dy / dist;
+      const rel = (p.vx - q.vx) * nx + (p.vy - q.vy) * ny;
+      if (rel > 0) {
+        ev(t, 'hit', Math.min(1, rel / v0 * 1.2), 1);
+        const j = rel * 0.85;
+        p.vx -= j * nx; p.vy -= j * ny; q.vx += j * nx; q.vy += j * ny;
+        p.stopped = q.stopped = false;
+        p.w = p.w.map(v => v + (Math.random() - .5) * 10);
+        q.w = q.w.map(v => v + (Math.random() - .5) * 10);
+      }
+      const push = (minD - dist) / 2;
+      p.x -= nx * push; p.y -= ny * push; q.x += nx * push; q.y += ny * push;
+    }
+    if (bodies.every(b => b.stopped)) break;
   }
-  if (u >= 1) {
-    a.done = true;
-    d.R = a.Rfinal; d.x = a.ex; d.y = a.ey; d.z = 0;
-    draw(d);
-    clack(0.22, a.pitch * 1.05, 'roll'); // コトッ
-  }
+  // 最後に いちばん手前を向いた面へ コトッと倒れる
+  const total = bodies[0].frames.length;
+  const fall = Math.round(0.24 / DT);
+  bodies.forEach(b => {
+    let best = null, bz = -2;
+    FACES.forEach(f => { const z = apply(b.R, f.n)[2]; if (z > bz) { bz = z; best = f; } });
+    const n = apply(b.R, best.n);
+    const axis = [n[1], -n[0], 0];           // n × z
+    const angle = Math.acos(Math.min(1, n[2]));
+    const R0 = b.R;
+    const startAt = b.frames.length > 0 ? b.frames.length : 0;
+    for (let k = 1; k <= fall; k++) {
+      const u = k / fall;
+      const e = u * u;                       // だんだん速く倒れる
+      b.frames.push([b.x, b.y, 0, ortho(mul(rotAxis(axis[0], axis[1], axis[2], angle * e), R0))]);
+    }
+    ev((total + fall) * DT, 'roll', angle > 0.15 ? 0.3 : 0.18, b.pitch * 1.05);
+    b.value = best.v;
+    b.finalR = b.frames[b.frames.length - 1][3];
+  });
+  events.sort((a, b) => a.t - b.t);
+  return { bodies, events, len: total + fall };
 }
 
-let rolling = false;
-function loop(now) {
-  dice.forEach(d => step(d, now));
-  if (dice.every(d => !d.anim || d.anim.done)) {
-    dice.forEach(d => { d.anim = null; });
-    rolling = false;
-    if (settings.sum) showSum();
-    return;
-  }
-  requestAnimationFrame(loop);
+/* ---------- 再生 ---------- */
+const ease = u => u < .5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3) / 2;
+function tween(ms, fn) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    const tick = now => {
+      const u = Math.min(1, (now - t0) / (ms * SLOW));
+      fn(u);
+      if (u < 1) requestAnimationFrame(tick); else res();
+    };
+    requestAnimationFrame(tick);
+  });
+}
+function setFelt(z, ox, oy) {
+  felt.style.transformOrigin = `${ox + W * 0.3}px ${oy + H * 0.3}px`; // 布は上下左右に30%はみ出している
+  felt.style.transform = `scale(${z})`;
+}
+let feltOrigin = { x: W / 2, y: H / 2 };
+const FELT_Z = 1.7;
+
+async function zoomOut() {
+  document.body.classList.remove('zoomed');
+  const from = dice.map(d => ({ x: d.x, y: d.y, k: d.k }));
+  const kS = s / S;
+  await tween(320, u => {
+    const e = ease(u);
+    dice.forEach((d, j) => {
+      d.x = from[j].x + (d.small.x - from[j].x) * e;
+      d.y = from[j].y + (d.small.y - from[j].y) * e;
+      d.k = from[j].k + (kS - from[j].k) * e;
+      draw(d);
+    });
+    setFelt(FELT_Z + (1 - FELT_Z) * e, feltOrigin.x, feltOrigin.y);
+  });
 }
 
-function roll() {
+function playRoll(sim) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    let ei = 0;
+    const kS = s / S;
+    const tick = now => {
+      const el = (now - t0) / 1000 / SLOW;
+      const idx = Math.min(sim.len - 1, Math.floor(el / DT));
+      sim.bodies.forEach(b => {
+        const f = b.frames[Math.min(idx, b.frames.length - 1)];
+        const d = b.d;
+        d.x = f[0]; d.y = f[1]; d.z = f[2]; d.R = f[3]; d.k = kS;
+        draw(d);
+      });
+      while (ei < sim.events.length && sim.events[ei].t <= el) {
+        const e = sim.events[ei++];
+        clack(e.vol, e.pitch, e.kind);
+      }
+      if (idx < sim.len - 1) requestAnimationFrame(tick); else res();
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+async function zoomIn() {
+  // 左にあるほうを左に（入れかわらないように）
+  const order = dice.slice().sort((a, b) => portrait ? a.small.y - b.small.y : a.small.x - b.small.x);
+  order.forEach((d, j) => { d.slot = j; });
+  feltOrigin = { x: (dice[0].small.x + dice[1].small.x) / 2, y: (dice[0].small.y + dice[1].small.y) / 2 };
+  const from = dice.map(d => ({ x: d.x, y: d.y, k: d.k }));
+  // 見やすいように まっすぐ向き直る（数字が逆さまにならない）
+  const turn = dice.map(d => {
+    const target = mul(rotAxis(0, 0, 1, rnd(-0.07, 0.07)), BASE[topValue(d)]);
+    const Q = mul(target, [d.R[0], d.R[3], d.R[6], d.R[1], d.R[4], d.R[7], d.R[2], d.R[5], d.R[8]]);
+    return { R0: d.R, a: Math.atan2(Q[3], Q[0]) };
+  });
+  await tween(620, u => {
+    const e = ease(u);
+    dice.forEach((d, j) => {
+      d.R = mul(rotAxis(0, 0, 1, turn[j].a * e), turn[j].R0);
+      const p = bigSlot(d.slot);
+      d.x = from[j].x + (p.x - from[j].x) * e;
+      d.y = from[j].y + (p.y - from[j].y) * e;
+      d.k = from[j].k + (1 - from[j].k) * e;
+      d.z = 0;
+      draw(d);
+    });
+    setFelt(1 + (FELT_Z - 1) * e, feltOrigin.x, feltOrigin.y);
+  });
+  document.body.classList.add('zoomed');
+}
+
+async function roll() {
   audio();
-  if (rolling) return;
-  rolling = true;
+  if (state !== 'zoomed') return;
+  state = 'busy';
   sumEl.classList.remove('show');
-  const order = Math.random() < 0.5 ? [0, 1] : [1, 0];
-  plan(dice[order[0]], 0);
-  plan(dice[order[1]], rnd(50, 140));
-  requestAnimationFrame(loop);
+  await zoomOut();
+  const sim = simulate();
+  await playRoll(sim);
+  sim.bodies.forEach(b => { b.d.small = { x: b.x, y: b.y }; b.d.R = b.finalR; });
+  await tween(260, () => {});              // 止まった目を ひと呼吸 見せる
+  await zoomIn();
+  state = 'zoomed';
+  if (settings.sum) showSum();
 }
 
 function showSum() {
-  sumEl.textContent = dice[0].value + dice[1].value;
+  sumEl.textContent = topValue(dice[0]) + topValue(dice[1]);
   sumEl.classList.add('show');
 }
 
@@ -518,24 +667,28 @@ function showSum() {
 table.addEventListener('pointerdown', e => { e.preventDefault(); roll(); });
 document.addEventListener('keydown', e => {
   if (e.repeat) return;
-  if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowRight' || e.code === 'ArrowDown' || e.code === 'PageDown') {
-    e.preventDefault(); roll();
-  } else if (e.code === 'KeyS') { toggleSum(); }
-  else if (e.code === 'KeyM') { toggleSound(); }
-  else if (e.code === 'KeyF') { toggleFull(); }
+  if (['Space', 'Enter', 'ArrowRight', 'ArrowDown', 'PageDown'].includes(e.code)) { e.preventDefault(); roll(); }
+  else if (e.code === 'KeyS') toggleSum();
+  else if (e.code === 'KeyM') toggleSound();
+  else if (e.code === 'KeyF') toggleFull();
+  else if (e.code === 'KeyN') toggleNum();
 });
 
+const btnNum = document.getElementById('btnNum');
 const btnSum = document.getElementById('btnSum');
 const btnSound = document.getElementById('btnSound');
 const btnFull = document.getElementById('btnFull');
 function paint() {
   btnSum.classList.toggle('on', settings.sum);
+  btnNum.classList.toggle('on', settings.numbers);
   btnSound.classList.toggle('muted', !settings.sound);
+  document.body.classList.toggle('numbers', settings.numbers);
 }
 function toggleSum() {
   settings.sum = !settings.sum; save(); paint();
-  if (settings.sum && !rolling) showSum(); else sumEl.classList.remove('show');
+  if (settings.sum && state === 'zoomed') showSum(); else sumEl.classList.remove('show');
 }
+function toggleNum() { settings.numbers = !settings.numbers; save(); paint(); }
 function toggleSound() {
   settings.sound = !settings.sound; save(); paint();
   if (settings.sound) { audio(); clack(0.4, 1, 'roll'); }
@@ -548,7 +701,7 @@ function toggleFull() {
     (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document);
   }
 }
-[[btnSum, toggleSum], [btnSound, toggleSound], [btnFull, toggleFull]].forEach(([b, fn]) => {
+[[btnNum, toggleNum], [btnSum, toggleSum], [btnSound, toggleSound], [btnFull, toggleFull]].forEach(([b, fn]) => {
   b.addEventListener('pointerdown', e => e.stopPropagation());
   b.addEventListener('click', e => { e.stopPropagation(); fn(); b.blur(); });
 });
@@ -566,6 +719,8 @@ document.addEventListener('pointerdown', wake);
 window.addEventListener('resize', layout);
 paint();
 layout();
+feltOrigin = { x: W / 2, y: H / 2 };
+setFelt(FELT_Z, feltOrigin.x, feltOrigin.y);
 wake();
 if (settings.sum) showSum();
 })();
