@@ -97,6 +97,21 @@ body.zoomed #rim { opacity: 0; }
   overflow: hidden;
 }
 .bevel.corner { background: radial-gradient(circle at 50% 60%, #fdfcf9, #f4f0e8 80%); }
+/* ズームしたときは 真上から見たサイコロ（角の丸みをなめらかに描ける）に切りかえる */
+.flat {
+  position: absolute; left: 0; top: 0;
+  width: var(--s); height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  border-radius: 19%;
+  background: radial-gradient(circle at 46% 44%, #fffefb 0%, #fbf9f4 50%, #f2eee6 74%, #e2dccf 92%, #d3ccbd 100%);
+  box-shadow:
+    inset 0 0 0 calc(var(--s) * .004) rgba(110, 90, 70, .22),
+    inset calc(var(--s) * -.025) calc(var(--s) * -.035) calc(var(--s) * .06) rgba(120, 100, 78, .22),
+    inset calc(var(--s) * .02) calc(var(--s) * .025) calc(var(--s) * .04) rgba(255, 255, 255, .95);
+  opacity: 0; pointer-events: none;
+  will-change: transform, opacity;
+}
+.flat .ff { position: absolute; inset: calc(var(--s) * .11); }
 .face .shade, .bevel .shade {
   position: absolute; inset: 0; background: #20302f; opacity: 0; pointer-events: none;
 }
@@ -177,6 +192,8 @@ body.idle #tools { opacity: 0; pointer-events: none; }
   <div class="shadow" id="sh1"></div>
   <div class="die" id="d0"><div class="cube"></div></div>
   <div class="die" id="d1"><div class="cube"></div></div>
+  <div class="flat" id="f0"><div class="ff"></div></div>
+  <div class="flat" id="f1"><div class="ff"></div></div>
 </div>
 <div id="sum" aria-live="polite"></div>
 <div id="tools">
@@ -331,6 +348,22 @@ function buildBevels(cubeEl, size) {
   return list;
 }
 
+function fillFace(el, v) {
+  el.innerHTML = '';
+  PIPS[v].forEach(([x, y]) => {
+    const p = document.createElement('div');
+    p.className = 'pip' + (v === 1 ? ' one' : '');
+    p.style.left = x + '%'; p.style.top = y + '%';
+    el.appendChild(p);
+  });
+  const num = document.createElement('div');
+  num.className = 'numeral' + (v === 1 ? ' one' : '');
+  num.textContent = v;
+  el.appendChild(num);
+}
+// それぞれの面の「横向き」が立方体のどちらを向いているか（真上から見た絵を同じ向きに回すため）
+const FACE_X = { 1: [1, 0, 0], 6: [-1, 0, 0], 3: [0, 0, -1], 4: [0, 0, 1], 2: [1, 0, 0], 5: [1, 0, 0] };
+
 function buildCube(cubeEl) {
   return FACES.map(f => {
     const el = document.createElement('div');
@@ -378,7 +411,6 @@ function clack(vol, pitch, kind) {
   if (!settings.sound || !ctx || vol < 0.02) return;
   const t = ctx.currentTime;
   const out = ctx.createGain(); out.gain.value = Math.min(1, vol); out.connect(master);
-  const hard = kind === 'land' || kind === 'wall';
   const jit = () => 0.93 + Math.random() * 0.14;
   // カッ：ノイズを帯域で切って、すぐ消す（鳴り続けると金属っぽくなる）
   const n = ctx.createBufferSource(); n.buffer = noiseBuf;
@@ -390,7 +422,7 @@ function clack(vol, pitch, kind) {
   const ng = ctx.createGain();
   const nd = ({ land: 0.022, wall: 0.018, roll: 0.012, hit: 0.014 })[kind];
   ng.gain.setValueAtTime(0.0001, t);
-  ng.gain.exponentialRampToValueAtTime(({ land: 0.7, wall: 0.6, roll: 0.45, hit: 0.75 })[kind], t + 0.001);
+  ng.gain.exponentialRampToValueAtTime(({ land: 0.8, wall: 0.7, roll: 0.55, hit: 0.8 })[kind], t + 0.001);
   ng.gain.exponentialRampToValueAtTime(0.0001, t + nd);
   n.connect(bp); bp.connect(lp); lp.connect(ng); ng.connect(out);
   n.start(t); n.stop(t + 0.05);
@@ -403,26 +435,26 @@ function clack(vol, pitch, kind) {
   mg.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
   mid.connect(mg); mg.connect(out); mid.start(t); mid.stop(t + 0.03);
   // コン：机（木）の胴鳴り。音程を少し下げながら すぐ消える
-  const f0 = (Math.random() < 0.5 ? 255 : 365) * pitch * jit();
+  const f0 = (Math.random() < 0.5 ? 340 : 470) * pitch * jit();
   const body = ctx.createOscillator(); body.type = 'sine';
   body.frequency.setValueAtTime(f0 * 1.12, t);
   body.frequency.exponentialRampToValueAtTime(f0, t + 0.012);
   const bg = ctx.createGain();
-  const bv = ({ land: 0.75, wall: 0.55, roll: 0.38, hit: 0.2 })[kind];
-  const bd = ({ land: 0.07, wall: 0.055, roll: 0.04, hit: 0.03 })[kind];
+  const bv = ({ land: 0.48, wall: 0.36, roll: 0.26, hit: 0.14 })[kind];
+  const bd = ({ land: 0.05, wall: 0.04, roll: 0.03, hit: 0.025 })[kind];
   bg.gain.setValueAtTime(0.0001, t);
   bg.gain.exponentialRampToValueAtTime(bv, t + 0.002);
   bg.gain.exponentialRampToValueAtTime(0.0001, t + bd);
   body.connect(bg); bg.connect(out); body.start(t); body.stop(t + bd + 0.02);
-  if (hard) { // 落ちたときは もう一段低い「ドン」を少しだけ
+  if (kind === 'land') { // 落ちたときだけ ほんの少し低い音
     const o = ctx.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(150 * pitch, t);
-    o.frequency.exponentialRampToValueAtTime(95 * pitch, t + 0.05);
+    o.frequency.setValueAtTime(190 * pitch, t);
+    o.frequency.exponentialRampToValueAtTime(130 * pitch, t + 0.04);
     const og = ctx.createGain();
     og.gain.setValueAtTime(0.0001, t);
-    og.gain.exponentialRampToValueAtTime(kind === 'land' ? 0.35 : 0.2, t + 0.003);
-    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
-    o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.09);
+    og.gain.exponentialRampToValueAtTime(0.16, t + 0.003);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.07);
   }
 }
 
@@ -436,8 +468,9 @@ const dice = [0, 1].map(i => {
   const el = document.getElementById('d' + i);
   const sh = document.getElementById('sh' + i);
   const faces = buildCube(el.querySelector('.cube'));
+  const flat = document.getElementById('f' + i);
   return {
-    i, el, sh, faces, cube: el.querySelector('.cube'), bevels: [], bevelSize: 0,
+    i, el, sh, faces, flat, flatIn: flat.querySelector('.ff'), flatV: 0, fa: 1, cube: el.querySelector('.cube'), bevels: [], bevelSize: 0,
     R: mul(rotAxis(0, 0, 1, i ? 0.12 : -0.1), BASE[[5, 2][i]]),
     x: 0, y: 0, z: 0, k: 1,
     small: null,   // 転がり終わった小さい位置
@@ -465,7 +498,7 @@ function layout() {
     d.small.y = Math.min(Math.max(d.small.y, s), H - s);
     if (state === 'zoomed') {
       const p = bigSlot(d.slot);
-      d.x = p.x; d.y = p.y; d.z = 0; d.k = 1;
+      d.x = p.x; d.y = p.y; d.z = 0; d.k = 1; d.fa = 1;
       draw(d);
     }
   });
@@ -487,12 +520,28 @@ function draw(d) {
     b.shade.style.background = `linear-gradient(to bottom, rgba(32,48,47,${ob.toFixed(3)}), ` +
       `rgba(32,48,47,${om.toFixed(3)}) 50%, rgba(32,48,47,${oa.toFixed(3)}))`;
   });
+  drawFlat(d);
   const sz = S * d.k;
   const h = Math.max(0, d.z) / sz;
   d.sh.style.transform =
     `translate(${d.x + sz * (0.06 + h * 0.35)}px, ${d.y + sz * (0.08 + h * 0.45)}px) scale(${d.k * (1 + h * 0.3)})`;
   d.sh.style.opacity = (0.7 / (1 + h * 2.2)).toFixed(3);
   d.sh.style.filter = `blur(${(sz * (0.06 + h * 0.2)).toFixed(1)}px)`;
+}
+
+function drawFlat(d) {
+  if (d.fa <= 0) { d.flat.style.opacity = 0; d.el.style.visibility = ''; return; }
+  const v = topValue(d);
+  if (v !== d.flatV) { fillFace(d.flatIn, v); d.flatV = v; }
+  const ax = apply(d.R, FACE_X[v]);
+  const ang = Math.atan2(ax[1], ax[0]);
+  // 遠近感：3Dの上の面は少し手前にあるので、そのぶん大きく・外側に見える
+  const P = S * 7, f = P / (P - d.k * S / 2);
+  const ox = W * 0.5, oy = H * 0.45;
+  const x = ox + (d.x - ox) * f, y = oy + (d.y - oy) * f;
+  d.flat.style.transform = `translate(${x}px, ${y}px) rotate(${ang}rad) scale(${d.k * f})`;
+  d.flat.style.opacity = Math.min(1, d.fa).toFixed(3);
+  d.el.style.visibility = d.fa >= 1 ? 'hidden' : '';
 }
 
 const topValue = d => { // いま手前を向いている面
@@ -660,6 +709,7 @@ async function zoomOut() {
       d.x = from[j].x + (d.small.x - from[j].x) * e;
       d.y = from[j].y + (d.small.y - from[j].y) * e;
       d.k = from[j].k + (kS - from[j].k) * e;
+      d.fa = Math.min(1, Math.max(0, (1 - u) / 0.3));
       draw(d);
     });
     setFelt(FELT_Z + (1 - FELT_Z) * e, feltOrigin.x, feltOrigin.y);
@@ -677,7 +727,7 @@ function playRoll(sim) {
       sim.bodies.forEach(b => {
         const f = b.frames[Math.min(idx, b.frames.length - 1)];
         const d = b.d;
-        d.x = f[0]; d.y = f[1]; d.z = f[2]; d.R = f[3]; d.k = kS;
+        d.x = f[0]; d.y = f[1]; d.z = f[2]; d.R = f[3]; d.k = kS; d.fa = 0;
         draw(d);
       });
       while (ei < sim.events.length && sim.events[ei].t <= el) {
@@ -711,6 +761,7 @@ async function zoomIn() {
       d.y = from[j].y + (p.y - from[j].y) * e;
       d.k = from[j].k + (1 - from[j].k) * e;
       d.z = 0;
+      d.fa = Math.min(1, u / 0.3);
       draw(d);
     });
     setFelt(1 + (FELT_Z - 1) * e, feltOrigin.x, feltOrigin.y);
